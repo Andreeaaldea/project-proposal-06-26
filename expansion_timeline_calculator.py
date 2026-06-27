@@ -1,14 +1,19 @@
 import marimo
 
-__generated_with = "0.23.5"
+__generated_with = "0.18.4"
 app = marimo.App(width="medium")
+
+
+@app.cell
+def _():
+    return
 
 
 @app.cell(hide_code=True)
 def _():
     import marimo as mo
     import math
-    return math, mo
+    return (mo,)
 
 
 @app.cell(hide_code=True)
@@ -49,7 +54,7 @@ def _():
             ("Polymerisation", 3.0, False, False, False, None),
             ("Neutralisation", 1.5, True, False, False, None),
             ("Expansion", 1.5, False, False, False, None),
-            ("Stabilised gel slicing", 2.0, False, False, False, None),
+            ("Gel trimming", 2.0, False, False, False, None),
         ]),
         ("Immunolabelling", [
             ("Primary antibodies", 24.0, False, True, False, None),
@@ -62,6 +67,7 @@ def _():
             ("Polymerisation", 3.0, False, False, False, None),
             ("Neutralisation", 1.5, True, False, False, None),
             ("Expansion", 1.5, False, False, False, None),
+            ("Stabilised gel slicing", 2.0, False, False, False, None),
         ]),
         ("Pan-protein labelling", [
             ("Pan-protein labelling", 12.0, False, True, False, None),
@@ -87,7 +93,7 @@ def _(PROTOCOL, mo):
                     value=True, label=f"include {_label}"
                 )
     include_optional = mo.ui.checkbox(value=True, label="Include optional neutralisation steps")
-    return include_optional, optional_toggles, step_inputs
+    return include_optional, step_inputs
 
 
 @app.cell(hide_code=True)
@@ -98,7 +104,7 @@ def _(mo):
     parallel = mo.ui.number(value=1, start=1, stop=50, step=1, label="Samples processed in parallel")
     hours_per_day = mo.ui.number(value=24.0, start=1.0, stop=24.0, step=0.5,
                                  label="Working hours counted per day")
-    return hours_per_day, n_animals, n_timepoints, parallel, n_samples
+    return hours_per_day, n_animals, n_timepoints, parallel
 
 
 @app.cell(hide_code=True)
@@ -144,23 +150,16 @@ def _(PROTOCOL, mo, step_inputs):
 
 
 @app.cell(hide_code=True)
-def _(
-    hours_per_day,
-    n_animals,
-    n_timepoints,
-    parallel,
-    per_sample_hours,
-    mo,
-):
+def _(hours_per_day, mo, n_animals, n_timepoints, parallel, per_sample_hours):
     total_samples = n_timepoints.value * n_animals.value
     # Sequential processing of all samples, batched by the parallel factor.
     batches = -(-total_samples // parallel.value)  # ceil division
-    campaign_hours = batches * per_sample_hours
-    campaign_days_elapsed = campaign_hours / 24.0
-    campaign_days_worked = campaign_hours / hours_per_day.value
+    project_hours = batches * per_sample_hours
+    project_days_elapsed = project_hours / 24.0
+    project_days_worked = project_hours / hours_per_day.value
 
-    campaign = mo.md(f"""
-    ### Campaign estimate
+    project = mo.md(f"""
+    ### Project estimate
 
     | Quantity | Value |
     |---|---:|
@@ -168,8 +167,8 @@ def _(
     | Samples in parallel | {parallel.value} |
     | Sequential batches | {batches} |
     | Hours per sample | {per_sample_hours:.1f} |
-    | Total processing time (elapsed) | {campaign_hours:.0f} h ({campaign_days_elapsed:.1f} days) |
-    | Total processing time (at {hours_per_day.value:.0f} h/day) | {campaign_days_worked:.1f} working days |
+    | Total processing time (elapsed) | {project_hours:.0f} h ({project_days_elapsed:.1f} days) |
+    | Total processing time (at {hours_per_day.value:.0f} h/day) | {project_days_worked:.1f} working days |
 
     <sub>Elapsed time counts overnight incubations as continuous wall-clock hours
     (the realistic measure, since fixation, clearing, and antibody steps proceed
@@ -177,7 +176,7 @@ def _(
     overstates duration for a protocol dominated by unattended incubations; elapsed
     time is the more meaningful figure here.</sub>
     """)
-    return (campaign,)
+    return (project,)
 
 
 @app.cell(hide_code=True)
@@ -189,14 +188,20 @@ def _(mo):
     # effective per-sample occupancy is (stage duration / capacity).
     stage_capacity = mo.ui.number(
         value=2, start=1, stop=20, step=1,
-        label="Samples that fit in one stage at once (shared-resource capacity)",
+        label="Samples that fit in one stage at once",
     )
     return (stage_capacity,)
 
 
 @app.cell(hide_code=True)
-def _(PROTOCOL, include_optional, mo, per_sample_hours, stage_capacity, step_inputs):
-    # Staggered (pipelined) campaign model.
+def _(
+    PROTOCOL,
+    include_optional,
+    per_sample_hours,
+    stage_capacity,
+    step_inputs,
+):
+    # Staggered (pipelined) project model.
     #
     # In a staggered pipeline, samples are started one after another so that while
     # one sample sits in a long unattended incubation, the next is already moving
@@ -205,7 +210,7 @@ def _(PROTOCOL, include_optional, mo, per_sample_hours, stage_capacity, step_inp
     # the largest (duration / capacity), since that is the longest a stage ties up
     # the shared resource per sample.
     #
-    # Total campaign time = latency of one sample (fill) + (N - 1) * bottleneck
+    # Total project time = latency of one sample (fill) + (N - 1) * bottleneck
     # interval (the remaining samples each emerge one interval apart).
 
     def _stage_hours(stage_name, steps):
@@ -255,7 +260,7 @@ def _(
     _speedup = _sequential_hours / staggered_hours if staggered_hours else 1.0
 
     staggered = mo.md(f"""
-    ### Staggered (pipelined) campaign estimate
+    ### Staggered (pipelined) project estimate
 
     Samples are started in sequence so that unattended incubations of one sample
     overlap with hands-on work on the next. Throughput is limited by the bottleneck
@@ -269,65 +274,70 @@ def _(
     | Bottleneck stage duration | {bottleneck_raw:.1f} h |
     | Effective interval between completions | {bottleneck_interval:.1f} h |
     | Pipeline fill (first sample latency) | {staggered_latency:.1f} h |
-    | **Staggered campaign time** | **{staggered_hours:.0f} h ({staggered_days:.1f} days)** |
+    | **Staggered project time** | **{staggered_hours:.0f} h ({staggered_days:.1f} days)** |
     | Speed-up vs back-to-back sequential | {_speedup:.1f}× |
-
-    <sub>Campaign time = one full per-sample latency (filling the pipeline) plus
-    (N − 1) bottleneck intervals. The bottleneck interval is the longest stage
-    duration divided by how many samples fit in that stage at once, so increasing
-    capacity on the limiting stage — not the total step count — is what shortens the
-    campaign. This assumes incubation steps can overlap across samples; stages
-    needing a unique instrument (for example, a single vibratome for slicing) should
-    be given capacity 1 if they cannot truly run in parallel. The model uses one
-    global capacity for simplicity; a true schedule would set capacity per stage.</sub>
     """)
     return (staggered,)
 
 
 @app.cell(hide_code=True)
 def _(
-    campaign,
     hours_per_day,
     include_optional,
     mo,
     n_animals,
     n_timepoints,
     parallel,
+    project,
     stage_capacity,
     stage_table,
     staggered,
     steps_ui,
 ):
-    _controls = mo.hstack(
-        [n_timepoints, n_animals, parallel, hours_per_day, include_optional],
-        justify="start", gap=1, wrap=True,
-    )
-    mo.vstack([
-        mo.md("# Expansion protocol timeline calculator"),
+    # Per-sample timeline: the protocol latency for a single sample.
+    _per_sample_tab = mo.vstack([
         mo.md(
             "Per-sample processing time for the iterative expansion pipeline "
-            "(iDISCO clearing + LICONN two-round expansion). Edit any step "
-            "duration on the right; stage subtotals and the campaign estimate "
-            "update automatically. Durations are in hours."
+            "(iDISCO clearing + LICONN two-round expansion). Stage subtotals "
+            "update as you edit step durations on the **Edit steps** tab; "
+            "durations are in hours."
         ),
-        _controls,
-        mo.md("## Per-sample timeline"),
+        include_optional,
         stage_table,
-        campaign,
-        mo.md("## Staggered pipeline"),
+    ], gap=0.75)
+
+    # Project: scale the per-sample timeline across all samples, both the
+    # simple sequential-batch model and the staggered (pipelined) model.
+    _project_controls = mo.hstack(
+        [n_timepoints, n_animals, parallel, hours_per_day],
+        justify="start", gap=1, wrap=True,
+    )
+    _project_tab = mo.vstack([
+        mo.md(
+            "Scale the per-sample timeline to the full project. The "
+            "**sequential** model processes batches sized by the parallel "
+            "factor; the **staggered** model overlaps unattended incubations "
+            "across samples and is limited by the bottleneck stage."
+        ),
+        _project_controls,
+        project,
+        mo.md("### Staggered pipeline"),
         stage_capacity,
         staggered,
-        mo.md("## Edit step durations"),
-        steps_ui,
     ], gap=0.75)
-    return
 
+    # Edit steps: the editable per-step durations grouped by stage.
+    _edit_tab = mo.vstack([
+        mo.md(
+            "Edit any step duration (hours). Stage subtotals, the project "
+            "estimate, and the bottleneck stage update automatically."
+        ),
+        steps_ui,
+    ], gap=0.5)
 
-@app.cell(hide_code=True)
-def _(mo):
-    mo.accordion({
-        "Notes and assumptions": mo.md(
-            r"""
+    # Notes and assumptions.
+    _notes_tab = mo.md(
+        r"""
     - **Durations** are taken from iDISCO clearing and the LICONN expansion
       protocol. The homogenisation step has a quoted range of 4–8 h; the default
       is the 6 h midpoint and can be edited.
@@ -339,15 +349,24 @@ def _(mo):
     - **Per-sample total** is the sum of all included steps. With defaults this is
       ~167.5 h (≈7.0 days) elapsed, ranging ~165.5–169.5 h as homogenisation varies
       4–8 h.
-    - **Campaign time** assumes samples are processed in sequential batches sized by
+    - **Project time** assumes samples are processed in sequential batches sized by
       the parallel factor; raising the parallel factor (processing several gels at
-      once) divides the campaign time accordingly. This does not model instrument or
+      once) divides the project time accordingly. This does not model instrument or
       personnel scheduling beyond the simple parallel factor.
     - This calculator estimates **sample preparation** time only; imaging time is
       estimated separately by the imaging throughput calculator.
     """
-        ),
-    })
+    )
+
+    mo.vstack([
+        mo.md("# Expansion protocol timeline calculator"),
+        mo.ui.tabs({
+            "Per-sample": _per_sample_tab,
+            "Project": _project_tab,
+            "Edit steps": _edit_tab,
+            "Notes": _notes_tab,
+        }),
+    ], gap=0.75)
     return
 
 

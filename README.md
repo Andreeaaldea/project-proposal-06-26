@@ -15,6 +15,12 @@ services required.
 
 All three notebooks depend only on `marimo` and the Python standard library.
 
+## Figures
+
+| Script | What it does |
+|---|---|
+| [`figure6_feasibility.py`](figure6_feasibility.py) | Renders **Figure 6** (feasibility of the developmental project) as an eight-panel figure: resolution vs expansion (A), structure × expansion resolvability heatmap (B), minimum magnification per structure (C), the resolution-vs-cost feasibility frontier (D), per-timepoint imaging time and data (E), per-sample protocol breakdown (F), staggered-pipeline duration vs capacity (G), and a key-outcomes summary (H). Panel E uses the user's imaging-calculator outputs; the rest recompute from the same formulae as the notebooks. Requires `matplotlib` and `numpy`; run `python3 figure6_feasibility.py` to write `figure6_feasibility.png` and `.pdf`. |
+
 ## Requirements
 
 - Python 3.10 or newer
