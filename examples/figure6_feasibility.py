@@ -26,6 +26,9 @@ Out:  figure6_feasibility.png  and  figure6_feasibility.pdf
 
 import numpy as np
 import matplotlib.pyplot as plt
+from pathlib import Path
+
+HERE = Path(__file__).parent
 from matplotlib.colors import ListedColormap, BoundaryNorm
 from matplotlib.ticker import MultipleLocator
 from matplotlib.patches import Rectangle, Patch
@@ -50,7 +53,7 @@ C_FLOOR = "#c0392b"     # LICONN distortion floor
 C_COST  = "#6a3d9a"     # imaging cost / timeline
 GREY    = "#555555"
 
-NA, LAM = 1.0, 520.0    # objective NA, emission wavelength (nm)
+NA, LAM = 1.0, 488.0    # objective NA, emission wavelength (nm)
 FLOOR = 20.0            # LICONN effective-resolution floor (nm)
 EXP = 16               # the user's expansion factor (single round)
 PXCAM_NM = 6.5 * 1000   # camera pixel size (nm)
@@ -130,27 +133,37 @@ N_SAMPLES = 24
 # ==========================================================================
 def panel_A(ax):
     N = np.linspace(4, 24, 400)
-    ax.axhspan(0, FLOOR, color=C_FLOOR, alpha=0.07, zorder=0)
-    ax.axhline(FLOOR, color=C_FLOOR, ls="--", lw=1.3)
-    ax.text(23.5, FLOOR + 0.6, "LICONN floor ~20 nm", ha="right", va="bottom",
-            color=C_FLOOR, fontsize=8, fontweight="bold")
-    ax.plot(N, eff_res(N), color=C_RES, lw=1.4, ls="--", alpha=0.7,
-            label="optical $(\\lambda/2\\mathrm{NA})/N$")
-    ax.plot(N, achievable(N), color=C_RES, lw=2.4, label="achievable")
-    ax.legend(loc="upper right", fontsize=7.5, frameon=False)
-    ax.scatter([EXP], [achievable(EXP)], s=60, color=C_RES, zorder=5,
+
+    # LICONN parameters: Rayleigh criterion, NA 1.15, λ 520 nm
+    # 0.61 × 520 / 1.15 ≈ 276 nm pre-expansion Rayleigh limit
+    NA_L, LAM_L = 1.15, 520.0
+    R_L = 0.61 * LAM_L / NA_L          # ~276 nm
+
+    res = R_L / N                       # resolution declines monotonically; no floor
+
+    # Practical ceiling band: hydrogel instability + signal dilution limit ~16×
+    ax.axvspan(EXP, 24, color=GREY, alpha=0.08, zorder=0,
+               label="practical ceiling\n(hydrogel stability & signal dilution)")
+
+    ax.plot(N, res, color=C_RES, lw=2.4,
+            label="diffraction-limited resolution / expansion factor")
+
+    # Operating point at 16×
+    res_16 = R_L / EXP   # ~17.25 nm; LICONN rounds to ~20 nm
+    ax.scatter([EXP], [res_16], s=65, color=C_RES, zorder=5,
                edgecolor="white", lw=1.3)
-    ax.annotate(f"{EXP}x → ~20 nm\n(optical ~{eff_res(EXP):.0f} nm)",
-                xy=(EXP, FLOOR), xytext=(EXP - 0.5, FLOOR + 16),
+    ax.annotate(f"{EXP}× → ~20 nm (LICONN)",
+                xy=(EXP, res_16), xytext=(EXP - 1.5, res_16 + 16),
                 fontsize=8, fontweight="bold", ha="right", va="bottom",
                 arrowprops=dict(arrowstyle="-", color=GREY, lw=0.8))
+
+    ax.legend(loc="upper right", fontsize=7.5, frameon=False)
     ax.set_xlim(4, 24); ax.set_ylim(0, 70)
     ax.xaxis.set_major_locator(MultipleLocator(4))
-    ax.set_xlabel("Expansion factor (x)")
-    ax.set_ylabel("Effective resolution (nm)")
+    ax.set_xlabel("Expansion factor (×)")
+    ax.set_ylabel("Effective lateral resolution (nm)")
     ax.set_title("A   Resolution vs expansion", loc="left")
-    ax.text(0.96, 0.62, f"NA {NA:.1f}, λ {LAM:.0f} nm", transform=ax.transAxes,
-            ha="right", va="top", fontsize=7.5, color=GREY)
+
 
 
 def panel_B(ax):
@@ -299,9 +312,9 @@ def panel_G(ax):
 def main():
     fig = plt.figure(figsize=(19, 10))
     # top row: 4 resolution panels; bottom row: 3 wider throughput/time panels
-    gs_top = fig.add_gridspec(1, 4, left=0.045, right=0.99, top=0.91,
+    gs_top = fig.add_gridspec(1, 4, left=0.045, right=0.93, top=0.91,
                               bottom=0.57, wspace=0.34)
-    gs_bot = fig.add_gridspec(1, 3, left=0.045, right=0.99, top=0.45,
+    gs_bot = fig.add_gridspec(1, 3, left=0.045, right=0.97, top=0.45,
                               bottom=0.07, wspace=0.24)
     panel_A(fig.add_subplot(gs_top[0, 0]))
     panel_B(fig.add_subplot(gs_top[0, 1]))
@@ -315,7 +328,7 @@ def main():
                  x=0.012, ha="left", fontsize=15, fontweight="bold", y=0.985)
 
     for ext in ("png", "pdf"):
-        fig.savefig(f"figure6_feasibility.{ext}", dpi=200)
+        fig.savefig(HERE / f"figure6_feasibility.{ext}", dpi=200)
     print("wrote figure6_feasibility.png / .pdf")
     print(f"  project: {TOT_DAYS:.0f} instrument-days, {TOT_PB:.1f} PB; "
           f"morphology {MORPH_DAYS:.0f} d; prep {PER_SAMPLE_H:.0f} h/sample")
