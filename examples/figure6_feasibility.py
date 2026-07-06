@@ -58,6 +58,7 @@ FLOOR = 20.0            # LICONN effective-resolution floor (nm)
 EXP = 16               # the user's expansion factor (single round)
 PXCAM_NM = 6.5 * 1000   # camera pixel size (nm)
 R_GEL = LAM / (2.0 * NA)
+R_LICONN = 0.61 * 520.0 / 1.15  # LICONN pre-expansion lateral resolution (~276 nm → ~20 nm at 16×)
 
 # Representative RA target structures (true pre-expansion size, nm)
 TARGETS = [
@@ -216,14 +217,12 @@ def panel_C(ax):
 
 def panel_D(ax):
     N = np.linspace(4, 24, 400)
-    ax.axhline(FLOOR, color=C_FLOOR, ls="--", lw=1.2)
-    l1, = ax.plot(N, achievable(N), color=C_RES, lw=2.4, label="resolution (nm)")
-    ax.set_ylim(0, 70); ax.set_ylabel("Achievable resolution (nm)", color=C_RES)
+    res = R_LICONN / N   # same optical baseline as panel A; no floor
+
+    ax.axvspan(EXP, 24, color=GREY, alpha=0.08, zorder=0)
+    l1, = ax.plot(N, res, color=C_RES, lw=2.4, label="resolution (nm)")
+    ax.set_ylim(0, 70); ax.set_ylabel("Effective lateral resolution (nm)", color=C_RES)
     ax.tick_params(axis="y", labelcolor=C_RES)
-    knee = R_GEL / FLOOR  # expansion where optical meets the floor (~13)
-    ax.axvspan(knee, 24, color=GREY, alpha=0.06)
-    ax.text((knee + 24) / 2, 33, "no resolution gain\n(floor-limited)", ha="center",
-            va="center", fontsize=7.5, color=GREY)
 
     ax2 = ax.twinx()
     cost = TOT_DAYS * (N / EXP) ** 3
@@ -232,10 +231,11 @@ def panel_D(ax):
     ax2.tick_params(axis="y", labelcolor=C_COST)
     ax2.spines["top"].set_visible(False)
 
+    res_16 = R_LICONN / EXP   # ~17.25 nm; LICONN reports ~20 nm
     ax.axvline(EXP, color="black", lw=1.0, ls="-", alpha=0.5)
-    ax.scatter([EXP], [achievable(EXP)], s=45, color=C_RES, zorder=6, edgecolor="white")
+    ax.scatter([EXP], [res_16], s=45, color=C_RES, zorder=6, edgecolor="white")
     ax.annotate(f"16x: ~20 nm\n~{TOT_DAYS:.0f} d · {TOT_PB:.1f} PB",
-                xy=(EXP, FLOOR), xytext=(17, 5),
+                xy=(EXP, res_16), xytext=(17, 5),
                 fontsize=8, fontweight="bold", ha="left", va="bottom",
                 arrowprops=dict(arrowstyle="-", color=GREY, lw=0.8))
     ax.set_xlim(4, 24); ax.xaxis.set_major_locator(MultipleLocator(4))
